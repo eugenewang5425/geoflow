@@ -1,20 +1,17 @@
-# GeoFlow — 城市出行时空大数据分析平台（Hadoop）
+# GeoFlow · 城市出行时空分析
 
-基于 Hadoop 3.4.2（HDFS + YARN + MapReduce Streaming）的分布式时空大数据课程项目。
-数据源：纽约市出租车与轿车管理局（TLC）2025 年 1 月黄色出租车出行记录，347.5 万条。
+GeoFlow 是基于 Hadoop 的城市出行时空分析平台。项目采用纽约市出租车与轿车管理局（TLC）公布的 2025 年全年黄色出租车行程数据，分析不同区域的客流变化、出行时段及起讫点分布。
 
-## 架构
+## 客流分析与需求预测
 
-- `geoflow/`：Python 平台层（数据导入 / 作业提交 / 结果发布校验 / FastAPI 服务）
-- `jobs/`：Hadoop Streaming Python Mapper / Reducer（纯标准库，可同时用作 Combiner）
-- `scripts/`：集群管理（启动 / 停止 / 状态 / 自愈会话）、数据校验、实验矩阵
-- `web/`：前端可视化（SVG 地图 + 排行 + 小时分布 + 数据质量面板）
-- `data/`：原始数据、输入分片（35×10 万行 CSV）、每次作业的运行记录与 HDFS 校验结果
-- `.runtime/`：本地隔离的 Java 11 与 Hadoop 发行版、节点配置与状态（不随仓库提交）
+- **时空分析**　通过 MapReduce 按区域、日期和小时汇总行程，结合三维地图、热力图与桑基图展示客流分布和区域间的出行联系。支持按原始时间顺序回放 12 月的出行记录。
+- **需求预测**　利用历史客流、气象和日历信息训练 LightGBM 模型，预测各区域每小时的用车需求。按时间划分训练、验证与测试集，以上周同期客流作为对照。
 
-> 说明：本集群运行在单台主机 WSL2 内，包含 1 个 NameNode、2 个 DataNode、
-> 1 个 ResourceManager、2 个 NodeManager，全部服务通过回环地址上的独立端口隔离，
-> 属于"单机多节点"实验形态；逻辑拓扑与三节点虚拟机集群一一对应。
+## 系统架构
+
+数据经 HDFS 存储，由 YARN 调度 Hadoop Streaming 作业。FastAPI 提供查询接口，前端通过 ECharts 和 ECharts GL 展示统计与预测结果。
+
+本地环境采用 WSL2，在同一台主机内运行一个 NameNode、两个 DataNode、一个 ResourceManager 和两个 NodeManager。各节点使用独立端口，便于测试任务重试与数据副本恢复。
 
 ## 快速开始
 
@@ -22,7 +19,7 @@
 uv sync                          # Python 依赖（FastAPI/pyarrow/shapely 等）
 python scripts/download_runtime.py   # 下载并校验 Java 11 + Hadoop 3.4.2（约 400 MB）
 wsl -d Ubuntu-24.04 -- bash scripts/hadoop.sh install
-.Start-GeoFlow.ps1              # 启动集群（自愈会话）+ API + Web
+.\Start-GeoFlow.ps1              # 启动集群（自愈会话）+ API + Web
 # 浏览器打开 http://127.0.0.1:8765
 ```
 
@@ -35,7 +32,7 @@ wsl -d Ubuntu-24.04 -- bash scripts/hadoop.sh install
 .venv\Scripts\python.exe scripts/experiments.py      # 实验矩阵（reducers×combiner×容错）
 ```
 
-停止：`.Stop-GeoFlow.ps1`（保留数据与 HDFS 元数据）。
+停止：`.\Stop-GeoFlow.ps1`（保留数据与 HDFS 元数据）。
 
 ## 关键机制
 
@@ -51,7 +48,7 @@ wsl -d Ubuntu-24.04 -- bash scripts/hadoop.sh install
   与 Hadoop 输出逐键精确比对，结果写入 `evidence/verification.json`。
 
 
-## 2025 全年扩展（数据 + 可视化 + 3D + 预测）
+## 全年数据处理与可视化
 
 - **数据**：12 个月 TLC 黄色出租车（2025-01..12，约 4,300 万行原始记录），每月独立
   MapReduce 作业；Mapper 增加 `T|day|zone|hour` 日粒度维度（供时序预测），
@@ -88,7 +85,8 @@ wsl -d Ubuntu-24.04 -- bash scripts/hadoop.sh install
 - `evidence/`：对照实验与精确验证的实测数据
 - `data/runs/<run_id>/`：每次作业的 driver/hadoop 日志、HDFS fsck、History 服务 JSON
 
-## 2026-09 工程扩展（CI · E2E · 性能实验 · 容错演示 · 引擎对比 · 实时回放 · 容器化）
+<details>
+<summary>性能测试、容错实验与部署说明</summary>
 
 ### 性能实验矩阵（「实验与作业」页全部可视化）
 
@@ -144,3 +142,5 @@ DataNode / NodeManager 实时指标（状态、容器、vCore、内存、HDFS �
 .venv\Scripts\python.exe scripts/e2e_check.py          # 浏览器 E2E（需 playwright）
 docker compose up --build                               # 服务层容器化
 ```
+
+</details>
